@@ -1,0 +1,304 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dex Apps – Tạo key kích hoạt</title>
+<style>
+  :root{color-scheme: dark;}
+  body{background:#0d0d10;color:#eee;font-family:-apple-system,system-ui,sans-serif;max-width:720px;margin:32px auto;padding:0 16px;}
+  h1{font-size:20px;} h2{font-size:15px;color:#aaa;margin-top:28px;}
+  .card{background:#17171b;border:1px solid #2a2a30;border-radius:14px;padding:18px;margin:14px 0;}
+  label{font-size:12px;letter-spacing:.05em;color:#888;text-transform:uppercase;display:block;margin-bottom:6px;}
+  input,textarea{width:100%;box-sizing:border-box;background:#000;color:#fff;border:1px solid #333;border-radius:10px;
+    padding:12px;font:14px/1.4 ui-monospace,monospace;}
+  textarea{min-height:70px;resize:vertical;}
+  button{background:linear-gradient(135deg,#ff8a3d,#f54534);color:#fff;border:0;border-radius:10px;
+    padding:12px 18px;font-weight:700;font-size:14px;cursor:pointer;margin-top:10px;margin-right:8px;}
+  button.secondary{background:#2a2a30;}
+  .warn{color:#ffb86b;font-size:13px;}
+  .err{color:#ff6b6b;font-size:13px;}
+  .ok{color:#7bdc7b;font-size:13px;}
+  code{word-break:break-all;}
+</style>
+</head>
+<body>
+<h1>Dex Apps — Tạo key kích hoạt (offline, chạy trong trình duyệt, không gửi gì đi đâu)</h1>
+<p class="warn">Trang này KHÔNG chứa sẵn khóa bí mật của bạn. Khóa chỉ được tạo/lưu ngay trên máy bạn
+(localStorage của trình duyệt này). Đừng mở trang này trên máy người khác rồi bấm "Nhớ trên máy này".</p>
+<p class="warn">Dùng iPhone/iPad: phải mở trang này qua <b>https://</b> (ví dụ GitHub Pages), KHÔNG mở file
+tải về trực tiếp trong Safari — Safari chặn chức năng tạo chữ ký (WebCrypto) trên trang mở kiểu <code>file://</code>.
+Xem mục "Host qua GitHub Pages" trong README.md của repo.</p>
+<p id="support" class="err" style="display:none"></p>
+
+<div class="card">
+  <h2 style="margin-top:0">1) Cặp khóa</h2>
+  <div id="keyStatus" class="warn">Chưa có cặp khóa nào trên máy này.</div>
+  <button id="btnNew">Tạo cặp khóa mới</button>
+  <button id="btnForget" class="secondary">Quên khóa trên máy này</button>
+  <div id="pubBox" style="display:none;margin-top:12px">
+    <label>Khóa công khai (hex) — dán vào <code>License.publicKeyHex</code> trong Sources/License.swift</label>
+    <textarea id="pubHex" readonly></textarea>
+  </div>
+</div>
+
+<div class="card">
+  <h2 style="margin-top:0">Sao lưu / khôi phục khoá bí mật</h2>
+  <p class="warn" style="margin-top:0">Khoá bí mật CHỈ nằm trong trình duyệt này. Xoá Safari data, đổi máy, hay cài lại iOS
+  là MẤT — không ký được key mới, phải tạo cặp khoá mới (mọi key cũ mất hiệu lực). Sao lưu đoạn mã dưới vào
+  nơi riêng tư (Ghi chú có khoá, Files, két mật khẩu) ngay sau khi tạo cặp khoá.</p>
+  <label>Mã sao lưu (của cặp khoá hiện tại trên máy này)</label>
+  <textarea id="backupOut" readonly></textarea>
+  <button id="btnBackup" class="secondary">Chép mã sao lưu</button>
+  <label style="margin-top:14px">Khôi phục từ mã sao lưu</label>
+  <textarea id="backupIn" placeholder="Dán mã sao lưu vào đây"></textarea>
+  <button id="btnRestore" class="secondary">Khôi phục</button>
+  <div id="backupMsg"></div>
+</div>
+
+<div class="card">
+  <h2 style="margin-top:0">2) Tạo key cho khách</h2>
+  <label>Device ID khách gửi (dạng XXXX-XXXX-XXXX-XXXX-XXXX)</label>
+  <input id="deviceId" placeholder="VD: A1B2-C3D4-E5F6-0011-2233">
+  <button id="btnSign">Tạo key</button>
+  <div id="signOut" style="display:none;margin-top:12px">
+    <label>Key kích hoạt (gửi cho khách)</label>
+    <textarea id="keyOut" readonly></textarea>
+    <button id="btnCopy" class="secondary">Chép key</button>
+  </div>
+  <div id="signMsg"></div>
+</div>
+
+<div class="card">
+  <h2 style="margin-top:0">3) Mã mở khoá (khi Integrity báo nhầm, khoá oan máy khách)</h2>
+  <label>Device ID khách bị khoá</label>
+  <input id="resetDeviceId" placeholder="VD: A1B2-C3D4-E5F6-0011-2233">
+  <button id="btnReset">Tạo mã mở khoá</button>
+  <div id="resetOut" style="display:none;margin-top:12px">
+    <label>Mã mở khoá (dán vào ô "Mã mở khoá" trên màn bị khoá của khách)</label>
+    <textarea id="resetKeyOut" readonly></textarea>
+    <button id="btnCopyReset" class="secondary">Chép mã</button>
+  </div>
+  <div id="resetMsg"></div>
+</div>
+
+<p style="color:#666;font-size:12px">
+Đổi cặp khóa: bấm "Tạo cặp khóa mới" → dán khóa công khai mới vào <code>License.swift</code> → build lại app.
+Mọi key cũ (ký bằng khóa cũ) sẽ mất hiệu lực ngay khi app mới build xong.
+</p>
+
+<script>
+const LS_PRIV = "dexapps_keygen_priv_pkcs8_b64";
+const LS_PUB  = "dexapps_keygen_pub_hex";
+const MAGIC = "DEXAPPS1";
+// Khóa công khai đang nằm trong app (Sources/License.swift). Keygen so khớp với khóa này để
+// báo ngay nếu cặp khóa trên trình duyệt KHÔNG phải cặp mà app đang dùng (nguyên nhân key báo sai).
+const APP_PUB_HEX = "293a7854114ca7adb938d1c96800dd3a350e2b4e31f547aedf996e61ba784ac9";
+const RESET_MAGIC = "DEXAPPSRESET1";
+
+function b64urlFromBytes(bytes){
+  let bin = "";
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+}
+// Key gửi khách: "Dexapps-XXXXX-XXXXX-…" (Base32 của chữ ký 64 byte, nhóm 5 ký tự)
+function formatKey(sigBytes){
+  const A = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+  let bits = 0, buf = 0, out = "";
+  for (const b of sigBytes){
+    buf = (buf << 8) | b; bits += 8;
+    while (bits >= 5){ bits -= 5; out += A[(buf >> bits) & 31]; buf &= (1 << bits) - 1; }
+  }
+  if (bits > 0) out += A[(buf << (5 - bits)) & 31];
+  return "Dexapps-" + out.match(/.{1,5}/g).join("-");
+}
+function bytesFromB64(b64){
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i=0;i<bin.length;i++) out[i]=bin.charCodeAt(i);
+  return out;
+}
+function hexFromBytes(bytes){
+  return Array.from(bytes).map(b=>b.toString(16).padStart(2,"0")).join("");
+}
+
+if (!("Ed25519" in {}) ) { /* no-op, just a marker */ }
+
+async function supportsEd25519(){
+  try{
+    const kp = await crypto.subtle.generateKey({name:"Ed25519"}, true, ["sign","verify"]);
+    return !!kp;
+  }catch(e){ return false; }
+}
+
+async function selfVerify(pubHex, msg, sig){
+  try{
+    const pub = await crypto.subtle.importKey("raw", hexToBytes(pubHex), {name:"Ed25519"}, false, ["verify"]);
+    return await crypto.subtle.verify({name:"Ed25519"}, pub, sig, msg);
+  }catch(e){ return false; }
+}
+function hexToBytes(h){
+  const out = new Uint8Array(h.length/2);
+  for (let i=0;i<out.length;i++) out[i]=parseInt(h.substr(i*2,2),16);
+  return out;
+}
+
+async function loadKeyPair(){
+  const privB64 = localStorage.getItem(LS_PRIV);
+  const pubHex = localStorage.getItem(LS_PUB);
+  if (!privB64 || !pubHex) return null;
+  const priv = await crypto.subtle.importKey(
+    "pkcs8", bytesFromB64(privB64), {name:"Ed25519"}, false, ["sign"]
+  );
+  return { priv, pubHex };
+}
+
+async function makeNewKeyPair(){
+  const kp = await crypto.subtle.generateKey({name:"Ed25519"}, true, ["sign","verify"]);
+  const pubRaw = new Uint8Array(await crypto.subtle.exportKey("raw", kp.publicKey));
+  const privPkcs8 = new Uint8Array(await crypto.subtle.exportKey("pkcs8", kp.privateKey));
+  const pubHex = hexFromBytes(pubRaw);
+  localStorage.setItem(LS_PRIV, b64Standard(privPkcs8));
+  localStorage.setItem(LS_PUB, pubHex);
+  return pubHex;
+}
+function b64Standard(bytes){
+  let bin = "";
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin);
+}
+
+function updateBackupBox(){
+  const priv = localStorage.getItem(LS_PRIV);
+  const pub = localStorage.getItem(LS_PUB);
+  const box = document.getElementById("backupOut");
+  if (priv && pub){
+    box.value = JSON.stringify({ priv, pub, v: 1 });
+  } else {
+    box.value = "";
+  }
+}
+
+async function refreshStatus(){
+  const kp = await loadKeyPair();
+  const status = document.getElementById("keyStatus");
+  const pubBox = document.getElementById("pubBox");
+  if (kp){
+    if (kp.pubHex.toLowerCase() === APP_PUB_HEX){
+      status.textContent = "Đã có cặp khóa — KHỚP với khóa công khai trong app. Key tạo ra sẽ dùng được.";
+      status.className = "ok";
+    } else {
+      status.textContent = "CẢNH BÁO: cặp khóa này KHÁC khóa công khai trong app (License.swift). Key tạo ra sẽ báo sai. Hãy khôi phục đúng mã sao lưu, hoặc dán khóa công khai bên dưới vào License.publicKeyHex rồi build lại app.";
+      status.className = "err";
+    }
+    pubBox.style.display = "block";
+    document.getElementById("pubHex").value = kp.pubHex;
+  } else {
+    status.textContent = "Chưa có cặp khóa nào trên máy này.";
+    status.className = "warn";
+    pubBox.style.display = "none";
+  }
+  updateBackupBox();
+}
+
+document.getElementById("btnNew").onclick = async () => {
+  if (!(await supportsEd25519())){
+    document.getElementById("support").style.display = "block";
+    document.getElementById("support").textContent =
+      "Trình duyệt này chưa hỗ trợ Ed25519 qua WebCrypto. Dùng Safari/Chrome bản mới.";
+    return;
+  }
+  if (localStorage.getItem(LS_PRIV)){
+    if (!confirm("Đã có cặp khóa cũ trên máy này. Tạo mới sẽ làm MỌI KEY ĐÃ PHÁT HÀNH mất hiệu lực (trừ khi build app mới dùng khóa mới). Tiếp tục?")) return;
+  }
+  await makeNewKeyPair();
+  await refreshStatus();
+};
+
+document.getElementById("btnForget").onclick = () => {
+  if (!confirm("Xóa cặp khóa khỏi máy này?")) return;
+  localStorage.removeItem(LS_PRIV);
+  localStorage.removeItem(LS_PUB);
+  refreshStatus();
+};
+
+document.getElementById("btnSign").onclick = async () => {
+  const msgEl = document.getElementById("signMsg");
+  msgEl.textContent = "";
+  const kp = await loadKeyPair();
+  if (!kp){ msgEl.className="err"; msgEl.textContent = "Chưa có cặp khóa — bấm 'Tạo cặp khóa mới' trước."; return; }
+  let deviceId = document.getElementById("deviceId").value.replace(/[\u2010-\u2015\u2212]/g,"-").replace(/\s+/g,"").toUpperCase();
+  if (!/^[0-9A-F]{4}(-[0-9A-F]{4}){4}$/.test(deviceId)){
+    msgEl.className="err"; msgEl.textContent = "Device ID không đúng dạng XXXX-XXXX-XXXX-XXXX-XXXX."; return;
+  }
+  const msg = new TextEncoder().encode(MAGIC + "|" + deviceId);
+  const sig = new Uint8Array(await crypto.subtle.sign({name:"Ed25519"}, kp.priv, msg));
+  const key = formatKey(sig);
+  document.getElementById("keyOut").value = key;
+  document.getElementById("signOut").style.display = "block";
+  const selfOk = await selfVerify(kp.pubHex, msg, sig);
+  const matchApp = kp.pubHex.toLowerCase() === APP_PUB_HEX;
+  if (!selfOk){ msgEl.className="err"; msgEl.textContent = "Lỗi: chữ ký không tự kiểm tra được. Đừng gửi key này."; }
+  else if (!matchApp){ msgEl.className="err"; msgEl.textContent = "Key đúng với cặp khóa trên máy này nhưng cặp khóa này KHÁC khóa trong app → app sẽ báo sai. Xem cảnh báo ở mục 1."; }
+  else { msgEl.className="ok"; msgEl.textContent = "Đã tạo key cho " + deviceId + " (đã tự kiểm tra, khớp với app)."; }
+};
+
+document.getElementById("btnCopy").onclick = () => {
+  const el = document.getElementById("keyOut");
+  el.select(); document.execCommand("copy");
+};
+
+document.getElementById("btnReset").onclick = async () => {
+  const msgEl = document.getElementById("resetMsg");
+  msgEl.textContent = "";
+  const kp = await loadKeyPair();
+  if (!kp){ msgEl.className="err"; msgEl.textContent = "Chưa có cặp khóa — bấm 'Tạo cặp khóa mới' trước."; return; }
+  let deviceId = document.getElementById("resetDeviceId").value.replace(/[\u2010-\u2015\u2212]/g,"-").replace(/\s+/g,"").toUpperCase();
+  if (!/^[0-9A-F]{4}(-[0-9A-F]{4}){4}$/.test(deviceId)){
+    msgEl.className="err"; msgEl.textContent = "Device ID không đúng dạng XXXX-XXXX-XXXX-XXXX-XXXX."; return;
+  }
+  const msg = new TextEncoder().encode(RESET_MAGIC + "|" + deviceId);
+  const sig = new Uint8Array(await crypto.subtle.sign({name:"Ed25519"}, kp.priv, msg));
+  const key = b64urlFromBytes(sig);
+  document.getElementById("resetKeyOut").value = key;
+  document.getElementById("resetOut").style.display = "block";
+  msgEl.className="ok"; msgEl.textContent = "Đã tạo mã mở khoá cho " + deviceId + ".";
+};
+
+document.getElementById("btnCopyReset").onclick = () => {
+  const el = document.getElementById("resetKeyOut");
+  el.select(); document.execCommand("copy");
+};
+
+document.getElementById("btnBackup").onclick = () => {
+  const el = document.getElementById("backupOut");
+  if (!el.value) { alert("Chưa có cặp khoá để sao lưu — tạo cặp khoá trước."); return; }
+  el.select(); document.execCommand("copy");
+};
+
+document.getElementById("btnRestore").onclick = async () => {
+  const msgEl = document.getElementById("backupMsg");
+  msgEl.textContent = "";
+  const raw = document.getElementById("backupIn").value.trim();
+  if (!raw) { msgEl.className="err"; msgEl.textContent = "Dán mã sao lưu trước."; return; }
+  let parsed;
+  try { parsed = JSON.parse(raw); } catch(e) { msgEl.className="err"; msgEl.textContent = "Mã sao lưu không đúng định dạng."; return; }
+  if (!parsed || !parsed.priv || !parsed.pub) { msgEl.className="err"; msgEl.textContent = "Mã sao lưu thiếu dữ liệu."; return; }
+  // Kiểm tra khoá bí mật dùng ký được trước khi ghi đè (tránh khôi phục nhầm mã hỏng).
+  try {
+    await crypto.subtle.importKey("pkcs8", bytesFromB64(parsed.priv), {name:"Ed25519"}, false, ["sign"]);
+  } catch(e) {
+    msgEl.className="err"; msgEl.textContent = "Khoá bí mật trong mã sao lưu không hợp lệ."; return;
+  }
+  if (localStorage.getItem(LS_PRIV) && !confirm("Máy này đang có 1 cặp khoá khác. Khôi phục sẽ GHI ĐÈ (khoá đang có sẽ mất nếu chưa sao lưu riêng). Tiếp tục?")) return;
+  localStorage.setItem(LS_PRIV, parsed.priv);
+  localStorage.setItem(LS_PUB, parsed.pub);
+  document.getElementById("backupIn").value = "";
+  msgEl.className="ok"; msgEl.textContent = "Đã khôi phục cặp khoá.";
+  await refreshStatus();
+};
+
+refreshStatus();
+</script>
+</body>
+</html>
